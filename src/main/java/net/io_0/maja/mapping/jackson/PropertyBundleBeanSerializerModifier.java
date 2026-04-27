@@ -1,11 +1,11 @@
 package net.io_0.maja.mapping.jackson;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.BeanDescription;
-import com.fasterxml.jackson.databind.SerializationConfig;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.ser.BeanPropertyWriter;
-import com.fasterxml.jackson.databind.ser.BeanSerializerModifier;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.BeanDescription;
+import tools.jackson.databind.SerializationConfig;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.ser.BeanPropertyWriter;
+import tools.jackson.databind.ser.ValueSerializerModifier;
 import net.io_0.maja.PropertyBundle;
 import java.util.List;
 
@@ -18,9 +18,9 @@ import static net.io_0.maja.PropertyBuildingUtils.annotatedNameToJavaName;
  * The first condition defines us that we serialize null if a property was actively set to null via setter.
  * The second one can be archived for instance with the serializationInclusion(JsonInclude.Include.NON_ABSENT) configuration.
  */
-public class PropertyBundleBeanSerializerModifier extends BeanSerializerModifier {
+public class PropertyBundleBeanSerializerModifier extends ValueSerializerModifier {
   @Override
-  public List<BeanPropertyWriter> changeProperties(SerializationConfig config, BeanDescription beanDesc, List<BeanPropertyWriter> beanProperties) {
+  public List<BeanPropertyWriter> changeProperties(SerializationConfig config, BeanDescription.Supplier beanDesc, List<BeanPropertyWriter> beanProperties) {
     if (extendsPropertyBundle(beanDesc.getBeanClass())) {
       for (int i = 0; i < beanProperties.size(); i++) {
         BeanPropertyWriter beanPropertyWriter = beanProperties.get(i);
@@ -44,16 +44,14 @@ public class PropertyBundleBeanSerializerModifier extends BeanSerializerModifier
     }
 
     @Override
-    public void serializeAsField(Object bean, JsonGenerator gen, SerializerProvider prov) throws Exception {
+    public void serializeAsProperty(Object bean, JsonGenerator gen, SerializationContext ctx) throws Exception {
       if (extendsPropertyBundle(bean.getClass())) {
         PropertyBundle model = (PropertyBundle) bean;
 
         if (model.isPropertySet(getName()) || annotatedNameToJavaName(model, getName()).map(model::isPropertySet).orElse(false)) {
-          final Object value = (_accessorMethod == null) ? _field.get(bean) : _accessorMethod.invoke(bean, (Object[]) null);
-
           // write null despite any settings if property was set to null via setter
-          if (value == null) {
-            gen.writeNullField(getName());
+          if (get(bean) == null) {
+            gen.writeNullProperty(getName());
             return;
           }
         } else {
@@ -62,7 +60,7 @@ public class PropertyBundleBeanSerializerModifier extends BeanSerializerModifier
         }
       }
 
-      super.serializeAsField(bean, gen, prov);
+      super.serializeAsProperty(bean, gen, ctx);
     }
   }
 }

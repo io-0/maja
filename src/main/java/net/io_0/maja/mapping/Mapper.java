@@ -1,14 +1,14 @@
 package net.io_0.maja.mapping;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.databind.module.SimpleModule;
-import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.pivovarit.function.ThrowingFunction;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.*;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.cfg.MapperBuilder;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 import lombok.Builder;
 import lombok.NoArgsConstructor;
 import net.io_0.maja.PropertyIssue;
@@ -18,7 +18,6 @@ import net.io_0.maja.mapping.jackson.PropertyBundleBeanSerializerModifier;
 import net.io_0.maja.mapping.jackson.PropertyIssueCollectingDeserializationProblemHandler;
 import net.io_0.maja.mapping.jackson.WithUnconventionalNameAnnotationIntrospector;
 
-import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
 import java.util.Arrays;
@@ -33,6 +32,9 @@ import static lombok.AccessLevel.PRIVATE;
 
 @NoArgsConstructor(access = PRIVATE)
 public class Mapper {
+  private static final ObjectMapper jsonWriter = buildObjectMapper(JsonMapper.builderWithJackson2Defaults(), Mapper::prepForWriting);
+  private static final ObjectMapper yamlWriter = buildObjectMapper(YAMLMapper.builder().configureForJackson2(), Mapper::prepForWriting);
+
   public static <T> T fromJson(String json, Class<T> type, Class<?>... subTypes) {
     return fromJson(json, Context.of(), type, subTypes);
   }
@@ -43,8 +45,8 @@ public class Mapper {
 
   public static <T> T fromJson(String json, Context context, Class<T> type, Class<?>... subTypes) {
     return throwMappingExceptionIfIssuesAndNoIssueConsumer(context, ctx ->
-      mapWithJsonObjectMapper(oM -> prepForJsonOrYamlMapping(oM, ctx)
-        .readValue(json, oM.getTypeFactory().constructParametricType(type, subTypes))
+      mapWithJsonObjectMapper(prepForJsonOrYamlMapping(ctx), oM ->
+        oM.readValue(json, oM.getTypeFactory().constructParametricType(type, subTypes))
       )
     );
   }
@@ -59,8 +61,8 @@ public class Mapper {
 
   public static <T> T readJson(Reader reader, Context context, Class<T> type, Class<?>... subTypes) {
     return throwMappingExceptionIfIssuesAndNoIssueConsumer(context, ctx ->
-      mapWithJsonObjectMapper(oM -> prepForJsonOrYamlMapping(oM, ctx)
-        .readValue(reader, oM.getTypeFactory().constructParametricType(type, subTypes))
+      mapWithJsonObjectMapper(prepForJsonOrYamlMapping(ctx), oM ->
+        oM.readValue(reader, oM.getTypeFactory().constructParametricType(type, subTypes))
       )
     );
   }
@@ -75,8 +77,8 @@ public class Mapper {
 
   public static <T> T fromYaml(String yaml, Context context, Class<T> type, Class<?>... subTypes) {
     return throwMappingExceptionIfIssuesAndNoIssueConsumer(context, ctx ->
-      mapWithYamlObjectMapper(oM -> prepForJsonOrYamlMapping(oM, ctx)
-        .readValue(yaml, oM.getTypeFactory().constructParametricType(type, subTypes))
+      mapWithYamlObjectMapper(prepForJsonOrYamlMapping(ctx), oM ->
+        oM.readValue(yaml, oM.getTypeFactory().constructParametricType(type, subTypes))
       )
     );
   }
@@ -91,8 +93,8 @@ public class Mapper {
 
   public static <T> T readYaml(Reader reader, Context context, Class<T> type, Class<?>... subTypes) {
     return throwMappingExceptionIfIssuesAndNoIssueConsumer(context, ctx ->
-      mapWithYamlObjectMapper(oM -> prepForJsonOrYamlMapping(oM, ctx)
-        .readValue(reader, oM.getTypeFactory().constructParametricType(type, subTypes))
+      mapWithYamlObjectMapper(prepForJsonOrYamlMapping(ctx), oM ->
+        oM.readValue(reader, oM.getTypeFactory().constructParametricType(type, subTypes))
       )
     );
   }
@@ -107,30 +109,30 @@ public class Mapper {
 
   public static <T> T fromMap(Map<String, ?> map, Context context, Class<T> type, Class<?>... subTypes) {
     return throwMappingExceptionIfIssuesAndNoIssueConsumer(context, ctx ->
-      mapWithYamlObjectMapper(oM -> prepForJsonOrYamlMapping(oM, ctx)
-        .convertValue(map, oM.getTypeFactory().constructParametricType(type, subTypes))
+      mapWithYamlObjectMapper(prepForJsonOrYamlMapping(ctx), oM ->
+        oM.convertValue(map, oM.getTypeFactory().constructParametricType(type, subTypes))
       )
     );
   }
 
   public static <T> String toJson(T obj) {
-    return mapWithJsonObjectMapper(oM -> prepForPojoMapping(oM).writeValueAsString(obj));
+    return mapWithObjectMapper(jsonWriter, oM -> oM.writeValueAsString(obj));
   }
 
   public static <T> void writeJson(Writer writer, T obj) {
-    mapWithJsonObjectMapper(oM -> { prepForPojoMapping(oM).writeValue(writer, obj); return null; });
+    mapWithObjectMapper(jsonWriter, oM -> { oM.writeValue(writer, obj); return null; });
   }
 
   public static <T> String toYaml(T obj) {
-    return mapWithYamlObjectMapper(oM -> prepForPojoMapping(oM).writeValueAsString(obj));
+    return mapWithObjectMapper(yamlWriter, oM -> oM.writeValueAsString(obj));
   }
 
   public static <T> void writeYaml(Writer writer, T obj) {
-    mapWithYamlObjectMapper(oM -> { prepForPojoMapping(oM).writeValue(writer, obj); return null; });
+    mapWithObjectMapper(yamlWriter, oM -> { oM.writeValue(writer, obj); return null; });
   }
 
   public static <T> Map<String, Object> toMap(T obj) {
-    return mapWithJsonObjectMapper(oM -> prepForPojoMapping(oM).convertValue(obj, new TypeReference<>() {}));
+    return mapWithObjectMapper(jsonWriter, oM -> oM.convertValue(obj, new TypeReference<>() {}));
   }
 
   @Builder(toBuilder = true)
@@ -171,9 +173,9 @@ public class Mapper {
     @SuppressWarnings("unchecked")
     private static SimpleModule toModule(List<Instantiator> instantiators) {
       SimpleModule sm = new SimpleModule();
-      instantiators.forEach(i -> sm.addDeserializer(i.target, new JsonDeserializer() {
+      instantiators.forEach(i -> sm.addDeserializer(i.target, new ValueDeserializer() {
         @Override
-        public Object deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
+        public Object deserialize(JsonParser p, DeserializationContext ctxt) {
           return i.constructor.apply(p.readValueAs(new TypeReference<Map<String, Object>>() {}));
         }
       }));
@@ -187,50 +189,43 @@ public class Mapper {
     }
   }
 
-  private static ObjectMapper prepForJsonOrYamlMapping(ObjectMapper oM, Context ctx) {
-    if (nonNull(ctx.instantiators)) {
-      oM.registerModule(Instantiator.toModule(ctx.instantiators));
-    }
-    return oM
-      .disable(
-        DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE,
-        DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES // ignore unknown fields
-      )
-      .addHandler(new PropertyIssueCollectingDeserializationProblemHandler(ctx.propertyIssueConsumer));
+  private static Consumer<MapperBuilder<?, ?>> prepForJsonOrYamlMapping(Context ctx) {
+    return builder -> {
+      if (nonNull(ctx.instantiators)) {
+        builder.addModule(Instantiator.toModule(ctx.instantiators));
+      }
+      builder
+        .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES) // ignore unknown fields
+        .addHandler(new PropertyIssueCollectingDeserializationProblemHandler(ctx.propertyIssueConsumer));
+    };
   }
 
-  private static ObjectMapper prepForPojoMapping(ObjectMapper oM) {
-    return oM
-      .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-      .setSerializationInclusion(JsonInclude.Include.NON_ABSENT)
-      .setSerializerFactory(oM.getSerializerFactory().withSerializerModifier(
-        new PropertyBundleBeanSerializerModifier()
-      ));
+  private static void prepForWriting(MapperBuilder<?, ?> builder) {
+    builder
+      .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+      .changeDefaultPropertyInclusion(value -> value.withValueInclusion(JsonInclude.Include.NON_ABSENT))
+      .addModule(new SimpleModule().setSerializerModifier(new PropertyBundleBeanSerializerModifier()));
   }
 
-  private static <T> T mapWithJsonObjectMapper(ThrowingFunction<ObjectMapper, T, IOException> cb) {
-    var m = JsonMapper.builder()
-      .addModule(new JavaTimeModule())
+  private static <T> T mapWithJsonObjectMapper(Consumer<MapperBuilder<?, ?>> prep, Function<ObjectMapper, T> cb) {
+    return mapWithObjectMapper(buildObjectMapper(JsonMapper.builderWithJackson2Defaults(), prep), cb);
+  }
+
+  private static <T> T mapWithYamlObjectMapper(Consumer<MapperBuilder<?, ?>> prep, Function<ObjectMapper, T> cb) {
+    return mapWithObjectMapper(buildObjectMapper(YAMLMapper.builder().configureForJackson2(), prep), cb);
+  }
+
+  private static ObjectMapper buildObjectMapper(MapperBuilder<?, ?> builder, Consumer<MapperBuilder<?, ?>> prep) {
+    builder
       .annotationIntrospector(new WithUnconventionalNameAnnotationIntrospector())
       .disable(MapperFeature.DEFAULT_VIEW_INCLUSION)
-      .enable(MapperFeature.USE_STD_BEAN_NAMING)                                 // circumventJacksonBeanNamingConventionProblems
-      .propertyNamingStrategy(new FirstCharCaseIgnoredPropertyNamingStrategy())  // circumventJacksonBeanNamingConventionProblems
-      .build();
-    try {
-      return cb.apply(m);
-    } catch (Exception e) {
-      throw new MappingException(e);
-    }
+      .propertyNamingStrategy(new FirstCharCaseIgnoredPropertyNamingStrategy());  // circumventJacksonBeanNamingConventionProblems
+    prep.accept(builder);
+    return builder.build();
   }
 
-  private static <T> T mapWithYamlObjectMapper(ThrowingFunction<ObjectMapper, T, IOException> cb) {
-    var m = YAMLMapper.builder()
-      .addModule(new JavaTimeModule())
-      .annotationIntrospector(new WithUnconventionalNameAnnotationIntrospector())
-      .disable(MapperFeature.DEFAULT_VIEW_INCLUSION)
-      .enable(MapperFeature.USE_STD_BEAN_NAMING)                                 // circumventJacksonBeanNamingConventionProblems
-      .propertyNamingStrategy(new FirstCharCaseIgnoredPropertyNamingStrategy())  // circumventJacksonBeanNamingConventionProblems
-      .build();
+  private static <T> T mapWithObjectMapper(ObjectMapper m, Function<ObjectMapper, T> cb) {
     try {
       return cb.apply(m);
     } catch (Exception e) {

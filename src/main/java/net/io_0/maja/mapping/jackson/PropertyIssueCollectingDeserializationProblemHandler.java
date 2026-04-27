@@ -1,20 +1,22 @@
 package net.io_0.maja.mapping.jackson;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JavaType;
-import com.fasterxml.jackson.databind.deser.DeserializationProblemHandler;
-import com.fasterxml.jackson.databind.deser.ValueInstantiator;
-import com.fasterxml.jackson.dataformat.yaml.YAMLParser;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.deser.DeserializationProblemHandler;
+import tools.jackson.databind.deser.ValueInstantiator;
+import tools.jackson.dataformat.yaml.YAMLParser;
 import lombok.extern.slf4j.Slf4j;
 import net.io_0.maja.PropertyIssue;
-import org.joor.Reflect;
-import org.yaml.snakeyaml.Yaml;
+import org.snakeyaml.engine.v2.api.Dump;
+import org.snakeyaml.engine.v2.api.DumpSettings;
 
-import java.io.IOException;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -58,11 +60,11 @@ public class PropertyIssueCollectingDeserializationProblemHandler extends Deseri
     if (targetType.isTypeOrSubTypeOf(String.class) && t.isStructStart()) {
       try {
         if (p instanceof YAMLParser) {
-          return new Yaml().dump(p.readValueAs(Object.class));
+          return new Dump(DumpSettings.builder().build()).dumpToString(p.readValueAs(Object.class));
         } else {
           return p.readValueAsTree().toString();
         }
-      } catch (IOException e) {
+      } catch (JacksonException e) {
         log.debug("Failed to convert json to string", e);
       }
     }
@@ -82,6 +84,7 @@ public class PropertyIssueCollectingDeserializationProblemHandler extends Deseri
 
   /**
    * Instantiate interface if it contains a default or static method that accepts Map&lt;String, Object&gt; and returns the interface type.
+   *
    * @param interfaceClass interface to instantiate
    * @param p json parser
    * @return instantiation if possible
@@ -99,11 +102,26 @@ public class PropertyIssueCollectingDeserializationProblemHandler extends Deseri
       .map(method -> {
         try {
           Map<String, Object> data = p.readValueAs(jsonAsMapType);
-          return (T) method.invoke(Reflect.on(new Object()).as(interfaceClass), data);
+          return (T) method.invoke(createInstanceToCallDefaultMethodOn(interfaceClass), data);
         } catch (Exception e) {
           return null;
         }
       });
+  }
+
+  /**
+   * A default method can only be invoked on an instance, but there is none yet because the factory method is meant to create it.
+   * This provides a temporary stand-in implementing the interface.
+   *
+   * @param interfaceClass interface declaring the default method
+   * @return proxy that runs default methods, abstract methods fail
+   */
+  private static Object createInstanceToCallDefaultMethodOn(Class<?> interfaceClass) {
+    Object objectMethodsTarget = new Object();
+    return Proxy.newProxyInstance(interfaceClass.getClassLoader(), new Class<?>[] {interfaceClass},
+      (proxy, method, args) -> method.getDeclaringClass() == Object.class
+        ? method.invoke(objectMethodsTarget, args)
+        : InvocationHandler.invokeDefault(proxy, method, args));
   }
 
   /**
@@ -113,8 +131,8 @@ public class PropertyIssueCollectingDeserializationProblemHandler extends Deseri
    * @return simplified path
    */
   private static String extractAttributeName(JsonParser parser) {
-    String path = parser.getParsingContext().pathAsPointer().toString();
-    return path.length() > 0 ? path.substring(1).replace("/", ".") : "*";
+    String path = parser.streamReadContext().pathAsPointer().toString();
+    return path.isEmpty() ? "*" : path.substring(1).replace("/", ".");
   }
 
   private static String removeLineBreaks(String string) {

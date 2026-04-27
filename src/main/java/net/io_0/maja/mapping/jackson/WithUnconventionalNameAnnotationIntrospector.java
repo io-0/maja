@@ -1,7 +1,7 @@
 package net.io_0.maja.mapping.jackson;
 
-import com.fasterxml.jackson.databind.cfg.MapperConfig;
-import com.fasterxml.jackson.databind.introspect.*;
+import tools.jackson.databind.cfg.MapperConfig;
+import tools.jackson.databind.introspect.*;
 import net.io_0.maja.WithUnconventionalName;
 
 import java.util.Arrays;
@@ -11,18 +11,11 @@ import static java.util.Collections.emptyList;
 
 public class WithUnconventionalNameAnnotationIntrospector extends NopAnnotationIntrospector {
   @Override
-  public List<com.fasterxml.jackson.databind.PropertyName> findPropertyAliases(Annotated annotated) {
+  public List<tools.jackson.databind.PropertyName> findPropertyAliases(MapperConfig<?> config, Annotated annotated) {
     if (annotated.hasAnnotation(WithUnconventionalName.class)) {
-      return List.of(com.fasterxml.jackson.databind.PropertyName.construct(annotated.getAnnotation(WithUnconventionalName.class).value()));
+      return List.of(tools.jackson.databind.PropertyName.construct(annotated.getAnnotation(WithUnconventionalName.class).value()));
     }
     return emptyList();
-  }
-
-  @Override
-  public String[] findEnumValues(Class<?> enumType, Enum<?>[] enumValues, String[] names) {
-    return Arrays.stream(enumType.getFields()).map(field ->
-      field.isAnnotationPresent(WithUnconventionalName.class) ? field.getAnnotation(WithUnconventionalName.class).value() : field.getName()
-    ).toArray(String[]::new);
   }
 
   @Override
@@ -33,9 +26,9 @@ public class WithUnconventionalNameAnnotationIntrospector extends NopAnnotationI
   }
 
   @Override
-  public com.fasterxml.jackson.databind.PropertyName findNameForSerialization(Annotated annotated) {
+  public tools.jackson.databind.PropertyName findNameForSerialization(MapperConfig<?> config, Annotated annotated) {
     if (annotated.hasAnnotation(WithUnconventionalName.class)) {
-      return com.fasterxml.jackson.databind.PropertyName.construct(annotated.getAnnotation(WithUnconventionalName.class).value());
+      return tools.jackson.databind.PropertyName.construct(annotated.getAnnotation(WithUnconventionalName.class).value());
     }
     return null;
   }
@@ -45,7 +38,7 @@ public class WithUnconventionalNameAnnotationIntrospector extends NopAnnotationI
    * It won't find the annotation if we don't intervene.
    */
   @Override
-  public String findImplicitPropertyName(AnnotatedMember member) {
+  public String findImplicitPropertyName(MapperConfig<?> config, AnnotatedMember member) {
     String name = member.getName();
     if (breaksNamingConvention(name)) {
       return Character.toUpperCase(name.charAt(0)) + name.substring(1);

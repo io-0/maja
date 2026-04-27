@@ -1,8 +1,8 @@
 package net.io_0.maja.mapping.jackson;
 
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.fasterxml.jackson.databind.cfg.MapperConfig;
-import com.fasterxml.jackson.databind.introspect.AnnotatedMethod;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.cfg.MapperConfig;
+import tools.jackson.databind.introspect.AnnotatedMethod;
 import java.util.Optional;
 
 import static net.io_0.maja.StringUtils.*;
@@ -10,7 +10,7 @@ import static net.io_0.maja.StringUtils.*;
 /**
  * Jackson has "problems" with names like 'aSpecialName' because of the bean naming conventions it applies.
  * This naming strategy tries to find the field with lower or upper case first character.
- * It requires MapperFeature.USE_STD_BEAN_NAMING to work.
+ * It relies on standard bean naming, which is always active since Jackson 3.
  */
 public class FirstCharCaseIgnoredPropertyNamingStrategy extends PropertyNamingStrategies.NamingBase {
   @Override
