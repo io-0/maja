@@ -3,6 +3,7 @@ package net.io_0.maja.validation;
 import lombok.extern.slf4j.Slf4j;
 import net.io_0.maja.*;
 import net.io_0.maja.PropertyIssue.Issue;
+import net.io_0.maja.mapping.Mapper;
 import net.io_0.maja.models.*;
 import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
@@ -11,6 +12,7 @@ import java.util.*;
 import java.util.function.Predicate;
 
 import static net.io_0.maja.models.Nested.*;
+import static net.io_0.maja.models.Person.FIRST_NAME;
 import static net.io_0.maja.models.StringBundle.*;
 import static net.io_0.maja.models.Validatable.*;
 import static net.io_0.maja.validation.PropertyConstraint.on;
@@ -417,6 +419,25 @@ class ValidatePojoTests {
     assertTrue(invalid.isInvalid());
     assertTrue(invalid.getPropertyIssues().containsPropertyName("x-obj.bool"));
     assertEquals(Optional.of("Required Violation"), invalid.getPropertyIssues().getPropertyIssue("x-obj.bool").map(Issue::getCode));
+  }
+
+  /**
+   * Scenario: It should not be possible to get a valid model result from invalid property validator without issues
+   */
+  @Test
+  void edgeCaseInvalidButNoIssuesTest() {
+    // Given an invalid property validator without issues
+    PropertyValidator<String> propertyValidatorWithoutIssues = _ -> invalid(new PropertyIssue[0]);
+    Validator<Person> instance = Validator.of(
+      PropertyConstraint.on(FIRST_NAME, propertyValidatorWithoutIssues)
+    );
+
+    PropertyIssues mappingIssues = PropertyIssues.of();
+    Person person = Mapper.fromJson("{ \"first name\": \"Maja\" }", mappingIssues::add, Person.class);
+
+    // When model validation is done
+    // Then it should keep the invalid state
+    assertTrue(instance.validate(person).isInvalid());
   }
 
   private static Validator<Validatable> deepAndNestedValidator = of(

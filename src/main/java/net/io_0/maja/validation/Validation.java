@@ -37,6 +37,10 @@ public interface Validation<T> {
     return propertyIssues.isEmpty() ? valid(value) : invalid(propertyIssues);
   }
 
+  static <T> Validation<T> of(T value, Validation<?> validation) {
+    return validation.isValid() ? valid(value) : invalid(validation.getPropertyIssues());
+  }
+
   @RequiredArgsConstructor
   final class Valid<T> implements Validation<T> {
     private final T value;

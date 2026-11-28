@@ -23,7 +23,7 @@ public interface Validator<T> {
       .map(PropertyConstraint::check)
       .filter(Validation::isInvalid)
       .reduce(Validation::and)
-      .map(validation -> Validation.of(model, validation.getPropertyIssues()))
+      .map(validation -> Validation.of(model, validation))
       .orElse(Validation.valid(model));
   }
 
