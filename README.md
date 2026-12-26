@@ -26,7 +26,7 @@ repositories {
 ```Gradle
 dependencies {
   ...
-  implementation "com.github.io-0:maja:1.8.6"
+  implementation "com.github.io-0:maja:2.0.0"
   ...
 }
 ```
