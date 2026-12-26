@@ -6,6 +6,7 @@ import tools.jackson.core.JsonToken;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.JavaType;
+import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.deser.DeserializationProblemHandler;
 import tools.jackson.databind.deser.ValueInstantiator;
 import tools.jackson.dataformat.yaml.YAMLParser;
@@ -14,25 +15,61 @@ import net.io_0.maja.PropertyIssue;
 import org.snakeyaml.engine.v2.api.Dump;
 import org.snakeyaml.engine.v2.api.DumpSettings;
 
+import java.lang.reflect.Array;
 import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
+import static java.util.Collections.emptyList;
+import static java.util.Objects.nonNull;
+
 /**
  * Instead of stopping deserialization on the first problem this handler collects failure messages as issues.
- * Fields with deserialization problems / exceptions will be set to null.
+ * Fields with deserialization problems / exceptions will be set to null, primitive fields to their default value.
  */
 @Slf4j
 public class PropertyIssueCollectingDeserializationProblemHandler extends DeserializationProblemHandler {
   private static final TypeReference<Map<String, Object>> jsonAsMapType = new TypeReference<>() {};
   private final Consumer<PropertyIssue> propertyIssueConsumer;
+  private final boolean unknownFieldsReported;
 
-  public PropertyIssueCollectingDeserializationProblemHandler(Consumer<PropertyIssue> propertyIssueConsumer) {
+  public PropertyIssueCollectingDeserializationProblemHandler(Consumer<PropertyIssue> propertyIssueConsumer, boolean unknownFieldsReported) {
     this.propertyIssueConsumer = propertyIssueConsumer;
+    this.unknownFieldsReported = unknownFieldsReported;
+  }
+
+  @Override
+  public boolean handleUnknownProperty(DeserializationContext ctx, JsonParser p, ValueDeserializer<?> deser, Object beanOrClass, String propertyName) {
+    if (!unknownFieldsReported) {
+      return false;
+    }
+    Class<?> type = beanOrClass instanceof Class<?> clazz ? clazz : beanOrClass.getClass();
+    Collection<Object> knownNames = deser.getKnownPropertyNames();
+    List<String> suggestions = nonNull(knownNames) ? NameSuggestions.closestTo(propertyName, type, knownNames) : emptyList();
+
+    addIssue(ctx, "Unknown Field", suggestions.isEmpty()
+      ? "no field has this name"
+      : String.format("no field has this name, did you mean %s?", String.join(" or ", suggestions)));
+    p.skipChildren();
+    return true;
+  }
+
+  @Override
+  public Object handleNullForPrimitives(DeserializationContext ctx, Class<?> targetType, JsonParser p, ValueDeserializer<?> deser, String failureMsg) {
+    boolean wholeArrayAffected = targetType.isArray();
+    if (wholeArrayAffected) {
+      return NOT_HANDLED;
+    }
+    addIssue(ctx, "Null Value", String.format("null is not allowed for %s", targetType.getSimpleName()));
+    return defaultValueOf(targetType);
   }
 
   @Override
@@ -73,24 +110,29 @@ public class PropertyIssueCollectingDeserializationProblemHandler extends Deseri
 
   @Override
   public Object handleMissingInstantiator(DeserializationContext ctx, Class<?> instClass, ValueInstantiator instantiator, JsonParser p, String msg) {
-    if (instClass.isInterface()) {
-      Optional<?> instance = getInstance(instClass, p);
-      if (instance.isPresent()) {
-        return instance.get();
+    String message = stringifyAndJoinWithComma(instantiator, msg);
+    Optional<Method> factoryMethod = instClass.isInterface() ? findFactoryMethod(instClass) : Optional.empty();
+    if (factoryMethod.isPresent()) {
+      try {
+        Object instance = invokeFactoryMethod(factoryMethod.get(), instClass, p);
+        if (nonNull(instance)) {
+          return instance;
+        }
+      } catch (Exception e) {
+        Throwable cause = e instanceof InvocationTargetException ? e.getCause() : e;
+        message = stringifyAndJoinWithComma(message, cause);
       }
     }
-    return addErrorAndReturnNull(ctx, "Missing Instantiator", stringifyAndJoinWithComma(instantiator, msg));
+    return addErrorAndReturnNull(ctx, "Missing Instantiator", message);
   }
 
   /**
-   * Instantiate interface if it contains a default or static method that accepts Map&lt;String, Object&gt; and returns the interface type.
+   * Find a default or static method that accepts Map&lt;String, Object&gt; and returns the interface type.
    *
    * @param interfaceClass interface to instantiate
-   * @param p json parser
-   * @return instantiation if possible
+   * @return factory method if the interface has one
    */
-  @SuppressWarnings("unchecked")
-  private static <T> Optional<T> getInstance(Class<T> interfaceClass, JsonParser p) {
+  private static Optional<Method> findFactoryMethod(Class<?> interfaceClass) {
     return Stream.of(interfaceClass.getMethods())
       .filter(method ->
         (method.isDefault() || Modifier.isStatic(method.getModifiers())) &&
@@ -98,15 +140,12 @@ public class PropertyIssueCollectingDeserializationProblemHandler extends Deseri
         method.getParameters().length == 1 &&
         jsonAsMapType.getType().equals(method.getParameters()[0].getParameterizedType())
       )
-      .findAny()
-      .map(method -> {
-        try {
-          Map<String, Object> data = p.readValueAs(jsonAsMapType);
-          return (T) method.invoke(createInstanceToCallDefaultMethodOn(interfaceClass), data);
-        } catch (Exception e) {
-          return null;
-        }
-      });
+      .findAny();
+  }
+
+  private static Object invokeFactoryMethod(Method method, Class<?> interfaceClass, JsonParser p) throws ReflectiveOperationException {
+    Map<String, Object> data = p.readValueAs(jsonAsMapType);
+    return method.invoke(createInstanceToCallDefaultMethodOn(interfaceClass), data);
   }
 
   /**
@@ -122,6 +161,10 @@ public class PropertyIssueCollectingDeserializationProblemHandler extends Deseri
       (proxy, method, args) -> method.getDeclaringClass() == Object.class
         ? method.invoke(objectMethodsTarget, args)
         : InvocationHandler.invokeDefault(proxy, method, args));
+  }
+
+  private static Object defaultValueOf(Class<?> primitiveType) {
+    return Array.get(Array.newInstance(primitiveType, 1), 0);
   }
 
   /**
@@ -140,15 +183,18 @@ public class PropertyIssueCollectingDeserializationProblemHandler extends Deseri
   }
 
   /**
-   * Add error to map in context and return null as value substitute
+   * Add error to map in context
    *
    * @param ctx context to get error map from and field name
    * @param code code to add as error code
    * @param message message to add as error message
-   * @return null, as value substitute
    */
-  private Object addErrorAndReturnNull(DeserializationContext ctx, String code, String message) {
+  private void addIssue(DeserializationContext ctx, String code, String message) {
     propertyIssueConsumer.accept(PropertyIssue.of(extractAttributeName(ctx.getParser()), code, removeLineBreaks(message)));
+  }
+
+  private Object addErrorAndReturnNull(DeserializationContext ctx, String code, String message) {
+    addIssue(ctx, code, message);
     return null;
   }
 

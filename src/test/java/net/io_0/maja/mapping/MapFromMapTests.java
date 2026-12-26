@@ -188,6 +188,16 @@ class MapFromMapTests {
     assertTrue(a.getMessage().contains("*"));
   }
 
+  /**
+   * Scenario: A nested Map given for a String field should be taken as JSON text
+   */
+  @Test
+  void mapObjectToStringField() {
+    Flat pojo = Mapper.fromMap(Map.of("stringToString", Map.of("a", 1)), Flat.class);
+
+    assertEquals("{\"a\":1}", pojo.getStringToString());
+  }
+
   private void assertDeepFlawedPropertyIssuesCollected(String propertyIssues) {
     assertTrue(propertyIssues.contains("stringToObject"));
     assertTrue(propertyIssues.contains("numberToObject"));

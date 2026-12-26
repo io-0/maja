@@ -24,7 +24,7 @@ ext {
 }
 
 dependencies {
-  implementation 'ch.qos.logback:logback-classic:1.6.10'
+  implementation 'org.slf4j:slf4j-api:2.0.20'
   implementation 'commons-validator:commons-validator:1.11.0', {
     exclude group: 'commons-beanutils', module: 'commons-beanutils' // potential security issue
     exclude group: 'commons-digester', module: 'commons-digester'
@@ -34,6 +34,7 @@ dependencies {
   implementation "tools.jackson.core:jackson-databind"
   implementation "tools.jackson.dataformat:jackson-dataformat-yaml"
   implementation 'org.snakeyaml:snakeyaml-engine:3.0.1'
+  testRuntimeOnly 'ch.qos.logback:logback-classic:1.6.10'
   testImplementation 'org.skyscreamer:jsonassert:1.5.3'
   testImplementation "org.junit.jupiter:junit-jupiter-api:$junitVersion"
   testRuntimeOnly "org.junit.jupiter:junit-jupiter-engine:$junitVersion"

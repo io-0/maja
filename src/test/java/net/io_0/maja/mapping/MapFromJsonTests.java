@@ -1,15 +1,16 @@
 package net.io_0.maja.mapping;
 
-import lombok.extern.slf4j.Slf4j;
 import net.io_0.maja.PropertyIssues;
 import net.io_0.maja.mapping.Mapper.Context;
 import net.io_0.maja.mapping.Mapper.Instantiator;
 import net.io_0.maja.models.*;
 import org.junit.jupiter.api.Test;
-import java.io.*;
+
+import java.io.Reader;
 import java.util.*;
 
-import static net.io_0.maja.TestUtils.*;
+import static net.io_0.maja.TestUtils.resourceAsReader;
+import static net.io_0.maja.TestUtils.resourceAsString;
 import static net.io_0.maja.mapping.Assertions.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -29,7 +30,6 @@ import static org.junit.jupiter.api.Assertions.*;
  *   and I want to be able to deal with JSON names
  *   so that I don't get problems with Java naming conventions or enums
  */
-@Slf4j
 class MapFromJsonTests {
   /**
    * Scenario: Passing problematic data should end in an exception
@@ -158,6 +158,18 @@ class MapFromJsonTests {
 
     assertPolymorphDataPresent(p);
     assertAttributeDataPresent(a);
+  }
+
+  /**
+   * Scenario: If a factory method of an interface fails, the cause should be reported
+   */
+  @Test
+  void mapFromJsonWithFailingInstantiator() {
+    PropertyIssues issues = PropertyIssues.of();
+
+    Mapper.fromJson(resourceAsString("Attribute.json"), issues::add, FailingInstantiator.class);
+
+    assertTrue(issues.toString().contains("factory broke"), issues.toString());
   }
 
   /**

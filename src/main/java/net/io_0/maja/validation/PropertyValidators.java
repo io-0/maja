@@ -18,7 +18,7 @@ public interface PropertyValidators {
   static PropertyValidator<String> pattern(String parameter) {
     return PropertyValidator.of(
       PropertyPredicates.unassignedOrNullOr(PropertyPredicates.regexMatch(parameter)),
-      Issue.of(format("Pattern Violation, '%s'", parameter), format("Must match '%s' pattern", parameter))
+      Issue.of(format("Pattern Violation, '%s'", parameter), format("Must match '%s' pattern", escapeFormatSpecifiers(parameter)))
     );
   }
 
@@ -207,5 +207,9 @@ public interface PropertyValidators {
 
   static <T> Validator<T> lazy(Supplier<Validator<T>> validatorSupplier) {
     return t -> validatorSupplier.get().validate(t);
+  }
+
+  private static String escapeFormatSpecifiers(String text) {
+    return text.replace("%", "%%");
   }
 }

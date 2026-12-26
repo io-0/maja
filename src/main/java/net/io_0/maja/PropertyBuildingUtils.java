@@ -8,13 +8,14 @@ import java.util.Optional;
 import java.util.function.Function;
 
 import static java.lang.String.format;
+import static java.util.Objects.nonNull;
 import static net.io_0.maja.StringUtils.*;
 
 public interface PropertyBuildingUtils {
   static <T> Optional<Property<T>> extractProperty(Object model, String propertyName, Function<PropertyDescriptor, Property<T>> constructor) {
     try {
       for (PropertyDescriptor pd : Introspector.getBeanInfo(model.getClass()).getPropertyDescriptors()) {
-        if (pd.getReadMethod() != null && ignoreFirstCharCaseEquals(propertyName, pd.getName())) {
+        if (nonNull(pd.getReadMethod()) && ignoreFirstCharCaseEquals(propertyName, pd.getName())) {
           return Optional.of(constructor.apply(pd));
         }
       }
@@ -27,10 +28,23 @@ public interface PropertyBuildingUtils {
   }
 
   static Optional<String> annotatedNameToJavaName(Object model, String annotatedName) {
-    for (Field field : model.getClass().getDeclaredFields()) {
-      if (field.isAnnotationPresent(WithUnconventionalName.class) &&
-        annotatedName.equals(field.getAnnotation(WithUnconventionalName.class).value())) {
-        return Optional.of(field.getName());
+    for (Class<?> type = model.getClass(); nonNull(type); type = type.getSuperclass()) {
+      for (Field field : type.getDeclaredFields()) {
+        if (field.isAnnotationPresent(WithUnconventionalName.class) &&
+          annotatedName.equals(field.getAnnotation(WithUnconventionalName.class).value())) {
+          return Optional.of(field.getName());
+        }
+      }
+    }
+    return Optional.empty();
+  }
+
+  static Optional<String> javaNameToAnnotatedName(Class<?> modelType, String javaName) {
+    for (Class<?> type = modelType; nonNull(type); type = type.getSuperclass()) {
+      for (Field field : type.getDeclaredFields()) {
+        if (field.getName().equals(javaName) && field.isAnnotationPresent(WithUnconventionalName.class)) {
+          return Optional.of(field.getAnnotation(WithUnconventionalName.class).value());
+        }
       }
     }
     return Optional.empty();

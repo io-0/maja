@@ -11,6 +11,7 @@ import java.time.OffsetDateTime;
 import java.util.*;
 import java.util.function.Predicate;
 
+import static java.util.Objects.nonNull;
 import static net.io_0.maja.models.Nested.*;
 import static net.io_0.maja.models.Person.FIRST_NAME;
 import static net.io_0.maja.models.StringBundle.*;
@@ -50,7 +51,7 @@ class ValidatePojoTests {
   void buildBusinessLogicValidatorAndRunIt() {
     // Given a business rule and error message and code
     Predicate<Flat> intAndLongNumberMustBePresentAndMatch = item ->
-      item.getNumberToInteger() != null && item.getNumberToLong() != null &&
+      nonNull(item.getNumberToInteger()) && nonNull(item.getNumberToLong()) &&
       item.getNumberToInteger().equals(item.getNumberToLong().intValue());
     String errorCode = "Business Rule Violation";
     String errorMessage = "numberToInteger value must match numberToLong";

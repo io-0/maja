@@ -9,6 +9,7 @@ import tools.jackson.databind.ser.ValueSerializerModifier;
 import net.io_0.maja.PropertyBundle;
 import java.util.List;
 
+import static java.util.Objects.isNull;
 import static net.io_0.maja.PropertyBuildingUtils.annotatedNameToJavaName;
 
 /**
@@ -50,7 +51,7 @@ public class PropertyBundleBeanSerializerModifier extends ValueSerializerModifie
 
         if (model.isPropertySet(getName()) || annotatedNameToJavaName(model, getName()).map(model::isPropertySet).orElse(false)) {
           // write null despite any settings if property was set to null via setter
-          if (get(bean) == null) {
+          if (isNull(get(bean))) {
             gen.writeNullProperty(getName());
             return;
           }

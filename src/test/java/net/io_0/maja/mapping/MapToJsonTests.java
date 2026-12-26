@@ -1,12 +1,15 @@
 package net.io_0.maja.mapping;
 
-import lombok.extern.slf4j.Slf4j;
 import net.io_0.maja.models.*;
 import org.json.JSONException;
 import org.junit.jupiter.api.Test;
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
-import java.io.*;
+
+import java.io.BufferedReader;
+import java.io.Reader;
+import java.io.StringWriter;
+import java.io.Writer;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +34,6 @@ import static org.junit.jupiter.api.Assertions.*;
  *   and I want to be able to deal with JSON names
  *   so that I don't get problems with Java naming conventions or enums
  */
-@Slf4j
 class MapToJsonTests {
   /**
    * Scenario: Passing problematic data should end in an exception
@@ -261,5 +263,18 @@ class MapToJsonTests {
     // Result should match reference
     JSONAssert.assertEquals(referenceP, jsonP, JSONCompareMode.NON_EXTENSIBLE);
     JSONAssert.assertEquals(referenceA, jsonA, JSONCompareMode.NON_EXTENSIBLE);
+  }
+
+  /**
+   * Scenario: Unconventional names of inherited PropertyBundle fields should not get lost
+   */
+  @Test
+  void mapInheritedUnconventionalNameToJson() throws JSONException {
+    InheritingPerson person = new InheritingPerson();
+    person.setFirstName("Maja");
+
+    String json = Mapper.toJson(person);
+
+    JSONAssert.assertEquals("{\"first name\":\"Maja\"}", json, JSONCompareMode.NON_EXTENSIBLE);
   }
 }
