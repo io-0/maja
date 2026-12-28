@@ -145,8 +145,8 @@ public interface PropertyValidators {
         return Validation.valid(property);
       }
 
-      Property<?> propertyToTest = (property.getValue() instanceof Map) ?
-        new PojoProperty<>(property.getName(), ((Map) property.getValue()).entrySet()) :
+      Property<?> propertyToTest = property.getValue() instanceof Map<?, ?> map ?
+        new PojoProperty<>(property.getName(), map.entrySet()) :
         property;
 
       return predicate.test((Property) propertyToTest) ?
@@ -163,11 +163,9 @@ public interface PropertyValidators {
       }
 
       Stream<PojoProperty<T>> propertyStream;
-      if (property.getValue() instanceof Map) {
-        Map<String, T> values = ((Map<String, T>) property.getValue());
-
+      if (property.getValue() instanceof Map<?, ?> values) {
         propertyStream = values.entrySet().stream()
-          .map(entry -> new PojoProperty<>(format("%s.%s", property.getName(), entry.getKey()), entry.getValue()));
+          .map(entry -> new PojoProperty<>(format("%s.%s", property.getName(), entry.getKey()), (T) entry.getValue()));
       } else {
         List<T> values = new ArrayList<>((Collection<T>) property.getValue());
 

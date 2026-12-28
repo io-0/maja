@@ -1,11 +1,11 @@
-package net.io_0.maja.mapping.jackson;
+package net.io_0.maja.internal.jackson;
 
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.cfg.MapperConfig;
 import tools.jackson.databind.introspect.AnnotatedMethod;
 import java.util.Optional;
 
-import static net.io_0.maja.StringUtils.*;
+import static net.io_0.maja.internal.StringUtils.*;
 
 /**
  * Jackson has "problems" with names like 'aSpecialName' because of the bean naming conventions it applies.

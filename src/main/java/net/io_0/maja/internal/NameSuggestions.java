@@ -1,6 +1,4 @@
-package net.io_0.maja.mapping.jackson;
-
-import net.io_0.maja.PropertyBuildingUtils;
+package net.io_0.maja.internal;
 
 import java.util.Collection;
 import java.util.List;
@@ -15,7 +13,7 @@ import static java.util.stream.Collectors.toList;
 /**
  * Finds the field names someone most likely meant when misspelling one.
  */
-interface NameSuggestions {
+public interface NameSuggestions {
   static List<String> closestTo(String unknownName, Class<?> type, Collection<?> knownJavaNames) {
     int maxDistance = unknownName.length() <= 4 ? 1 : 2;
 

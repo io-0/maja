@@ -1,5 +1,6 @@
-package net.io_0.maja.mapping.jackson;
+package net.io_0.maja.internal.jackson;
 
+import net.io_0.maja.internal.format.FieldFormat;
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.deser.std.StdScalarDeserializer;
@@ -7,26 +8,27 @@ import tools.jackson.databind.deser.std.StdScalarDeserializer;
 import java.time.DateTimeException;
 
 class FormattingDeserializer extends StdScalarDeserializer<Object> {
-  private final DateTimePattern pattern;
+  private final FieldFormat format;
 
-  FormattingDeserializer(DateTimePattern pattern) {
-    super(pattern.type());
-    this.pattern = pattern;
+  FormattingDeserializer(FieldFormat format) {
+    super(format.type());
+    this.format = format;
   }
 
   @Override
   public Object deserialize(JsonParser p, DeserializationContext ctx) {
     if (!p.currentToken().isScalarValue()) {
-      Object substitute = ctx.handleUnexpectedToken(ctx.constructType(pattern.type()), p);
+      Object substitute = ctx.handleUnexpectedToken(ctx.constructType(format.type()), p);
       p.skipChildren();
       return substitute;
     }
 
     String text = p.getString().trim();
     try {
-      return pattern.parse(text);
+      return format.parse(text);
     } catch (DateTimeException e) {
-      return ctx.handleWeirdStringValue(pattern.type(), text, String.format("expected format %s", pattern.pattern()));
+      ctx.setAttribute(PropertyIssueCollectingDeserializationProblemHandler.EXPECTATION, format.expectation());
+      return ctx.handleWeirdStringValue(format.type(), text, format.expectation());
     }
   }
 }

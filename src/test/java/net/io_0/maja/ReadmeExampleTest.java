@@ -18,6 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -96,6 +97,14 @@ class ReadmeExampleTest {
     Entry entry = Mapper.fromJson("{\"createdAt\":\"24.12.2026 18:30 +01:00\"}", Entry.class);
 
     assertEquals(OffsetDateTime.of(2026, 12, 24, 18, 30, 0, 0, ZoneOffset.ofHours(1)), entry.getCreatedAt());
+  }
+
+  @Test
+  void readmeDurationFormats() {
+    Entry entry = new Entry();
+    entry.setTimeout(Duration.ofSeconds(90));
+
+    assertEquals("{\"timeout\":90}", Mapper.toJson(entry));
   }
 
   @Test
@@ -237,6 +246,8 @@ class ReadmeExampleTest {
   public static class Entry {
     @WithFormat("dd.MM.yyyy HH:mm XXX")
     private OffsetDateTime createdAt;
+    @WithFormat("seconds")
+    private Duration timeout;
   }
 
   @Data

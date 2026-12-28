@@ -1,4 +1,4 @@
-package net.io_0.maja.mapping.jackson;
+package net.io_0.maja.internal.jackson;
 
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.BeanDescription;
@@ -10,7 +10,7 @@ import net.io_0.maja.PropertyBundle;
 import java.util.List;
 
 import static java.util.Objects.isNull;
-import static net.io_0.maja.PropertyBuildingUtils.annotatedNameToJavaName;
+import static net.io_0.maja.internal.PropertyBuildingUtils.annotatedNameToJavaName;
 
 /**
  * We want to be able to explicitly set null as value for a property but we don't want all properties serialized that were initialised with null.

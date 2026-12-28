@@ -1,17 +1,20 @@
 # Maja
 
 ## About
-**Ma**ps **Ja**va Objects to JSON (or YAML or Maps) and back without information loss.
-Provides validators to tighten mapping.
+**Ma**ps **Ja**va objects to JSON, YAML or `Map`s and back without losing information, and validates them with plain Java code.
 
-Combining those features enables one to implement e.g. [OpenAPI Specification](https://github.com/OAI/OpenAPI-Specification).
+JSON/YAML and Java don't fit perfectly. A property in JSON/YAML can have a value, be `null` or be absent, a field in Java can't be absent. And JSON/YAML names can be anything, like `"e-mail"` or `"first name"`, Java names can't. Maja bridges that gap by remembering which properties were set, and with `@WithUnconventionalName` for names Java can't express.
 
-**Contents:** [Getting Started](#getting-started) · [Comparison](#maja-or-jjj) · [Reading and Writing](#reading-and-writing) · [Null vs. Absent](#null-vs-absent) · [Field Names](#field-names) · [Generic Types](#generic-types) · [Date and Time Formats](#date-and-time-formats) · [Polymorphism](#polymorphism) · [Mapping Problems](#mapping-problems) · [Validation](#validation) · [Validators](#built-in-property-validators) · [Error Codes](#property-issue-error-codes)
+### Why Maja?
+- **Simple and ready wherever you are.** One static `Mapper`, no setup and no framework needed, e.g. `Mapper.toJson(person)` works in a `main` method, a test or a web service alike. That's why options live on your types, e.g. `@WithFormat` on a field, rather than in a mapper configuration you'd have to pass around.
+- **`null` and absent stay apart, with plain types.** `{"name":null}` and `{}` mean different things, e.g. in an update request "clear the name" versus "leave it as it is". Other approaches wrap every field, e.g. in `Optional` or `JsonNullable`, which makes models noisy and every access an unwrap. Maja keeps fields as they are, a `String` stays a `String`, and simply remembers in a `Set` which properties were set. The price is a setter that marks it (I recommend fluent ones anyway, they chain like a builder). Don't need the difference? Plain POJOs and `Record` work too.
+- **All problems at once, per field.** Mapping doesn't stop at the first problem. Mapping and validation report into the same list, each issue with the field's name, a stable code and a readable message, e.g. `age -> Weird String Value ('abc' is not a valid Integer)`. Just what an error response needs.
+- **Validation is plain Java.** Rules are small functions you combine and test like any other code, including rules where fields depend on each other, which annotations struggle with.
+- **One small API of its own.** Maja uses Jackson underneath but doesn't expose it, so it can move to something better one day without your code noticing. The price is fewer escape hatches, see [Anything Else](#anything-else).
 
-### Information loss?
-A property in JSON can have a value (null or otherwise) or be absent/undefined. A property in Java can't be absent/undefined at runtime. There are multiple ways to deal with that in Java. Since Java 8 one could e.g. utilize `Optional` for properties where this difference matters. Maja's approach is to store in a `Set` if a property was set.
+Together this makes Maja a good fit for implementing APIs, e.g. ones described with the [OpenAPI Specification](https://github.com/OAI/OpenAPI-Specification).
 
-Furthermore, JSON naming conventions are not as strict as in Java. Maja's approach to deal with this are `@WithUnconventionalName` Annotations.
+**Contents:** [Getting Started](#getting-started) · [Comparison](#maja-or-jjj) · [Reading and Writing](#reading-and-writing) · [Null vs. Absent](#null-vs-absent) · [Field Names](#field-names) · [Generic Types](#generic-types) · [Date and Time Formats](#date-and-time-formats) · [Polymorphism](#polymorphism) · [Anything Else](#anything-else) · [Mapping Problems](#mapping-problems) · [Validation](#validation) · [Validators](#built-in-property-validators) · [Error Codes](#property-issue-error-codes)
 
 ## Getting Started
 ### Installation
@@ -63,7 +66,7 @@ person.getProperty(Person.Fields.lastName).isNull();      // true, it was set to
 
 Mapper.toJson(person); // {"lastName":null}
 ```
-If you don't need that difference, any POJO with getters and setters works too.
+If you don't need that difference, any POJO with getters and setters or any record works too.
 
 ## Maja or JJJ?
 Maja aims to make JSON and YAML mapping simple. It's one small API of its own, so your code doesn't depend on the mapper underneath. [Jackson](https://github.com/FasterXML/jackson), [Jakarta Validation](https://beanvalidation.org) and [JsonNullable](https://github.com/OpenAPITools/jackson-databind-nullable) together are one established alternative (with far more people maintaining them).
@@ -76,7 +79,7 @@ Maja aims to make JSON and YAML mapping simple. It's one small API of its own, s
 | Misspelled fields | Can be reported, with "did you mean" | Can be reported, with the known fields |
 | Validation rules | Composable Java code | Mostly annotations |
 | Framework and tool support | Little | Broad, e.g. Spring and OpenAPI Generator |
-| Advanced mapping (streaming, custom serializers) | Not offered | Extensive |
+| Advanced mapping (streaming, custom serializers) | Not offered, but see [Anything Else](#anything-else) | Extensive |
 
 ## Usage
 ### Reading and Writing
@@ -138,6 +141,13 @@ private OffsetDateTime createdAt; // "24.12.2026 18:30 +01:00"
 It works for `LocalDate`, `LocalDateTime`, `LocalTime`, `OffsetDateTime`, `ZonedDateTime` and `Instant` fields, not for collections of them.
 The last three need the offset in the pattern.
 
+Durations are ISO 8601 too, or a number with `@WithFormat("seconds")` or `@WithFormat("millis")`:
+```Java
+@WithFormat("seconds")
+private Duration timeout; // 90 instead of "PT1M30S"
+```
+Seconds are written as the shortest exact number, like `90`, `90.5` or `-1.5`.
+
 ### Polymorphism
 A field may hold different classes behind a common interface, so Maja needs to be told which one to create:
 ```Java
@@ -168,9 +178,19 @@ Mapper.Context context = Mapper.Context.ofInstantiators(
 Drawing drawing = Mapper.fromJson(json, context, Drawing.class);
 ```
 
+### Anything Else
+Maja keeps the library it uses underneath to itself, so that library's annotations, like Jackson's `@JsonProperty` or `@JsonIgnore`, are ignored. Use `@WithUnconventionalName` for names.
+
+Where Maja can't map something the way you need, take it as a `Map` and map it yourself. A `Map<String, Object>` field holds any JSON object as it is, with nested values as `Map`, `List`, `String`, `Number`, `Boolean` or `null`:
+```Java
+private Map<String, Object> settings; // whatever the client sends
+
+Settings settings = Mapper.fromMap(request.getSettings(), Settings.class); // later, once you know what it is
+```
+
 ### Mapping Problems
 If something can't be mapped, a `MappingException` is thrown, its `getPropertyIssues()` lists what went wrong per property.
-Alternatively, pass an issue collector. Mapping then carries on, leaving failed fields empty:
+Alternatively, pass an issue collector. Mapping then carries on, leaving failed fields empty (`null`, or the default for primitives like `0` and `false`):
 ```Java
 PropertyIssues issues = PropertyIssues.of();
 Person person = Mapper.fromJson(json, issues::add, Person.class);
@@ -211,6 +231,13 @@ validation.isValid();
 validation.getPropertyIssues();
 
 Person validPerson = PersonValidator.instance.ensureValidity(person);
+```
+A `Validation` is either `Valid` or `Invalid`, so it can be switched over without a default branch:
+```Java
+switch (PersonValidator.instance.validate(person)) {
+  case Validation.Valid<Person> valid -> save(person);
+  case Validation.Invalid<Person> invalid -> report(invalid.getPropertyIssues());
+}
 ```
 Nested objects are validated with `valid`, the elements of collections and maps with `each`:
 ```Java

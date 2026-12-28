@@ -41,11 +41,10 @@ public interface Validator<T> {
   }
 
   @Getter
-  @SuppressWarnings("rawtypes")
   class ValidationException extends RuntimeException {
-    private final Invalid validation;
+    private final Invalid<?> validation;
 
-    public ValidationException(Invalid validation) {
+    public ValidationException(Invalid<?> validation) {
       super(toFullMessage(validation.getPropertyIssues().stream()
         .map(propertyIssue -> format("%s -> %s", propertyIssue.getPropertyName(), propertyIssue.getIssue()))
         .collect(Collectors.joining(", "))

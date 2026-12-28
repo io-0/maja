@@ -7,7 +7,7 @@ import net.io_0.maja.PropertyIssues;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-public interface Validation<T> {
+public sealed interface Validation<T> permits Validation.Valid, Validation.Invalid {
   boolean isValid();
   T getValue(Function<Invalid<T>, ? extends RuntimeException> orThrow);
   PropertyIssues getPropertyIssues();

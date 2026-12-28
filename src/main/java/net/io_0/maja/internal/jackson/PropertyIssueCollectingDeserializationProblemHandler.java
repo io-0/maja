@@ -1,4 +1,4 @@
-package net.io_0.maja.mapping.jackson;
+package net.io_0.maja.internal.jackson;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
@@ -12,9 +12,12 @@ import tools.jackson.databind.deser.ValueInstantiator;
 import tools.jackson.dataformat.yaml.YAMLParser;
 import lombok.extern.slf4j.Slf4j;
 import net.io_0.maja.PropertyIssue;
+import net.io_0.maja.WithUnconventionalName;
+import net.io_0.maja.internal.NameSuggestions;
 import org.snakeyaml.engine.v2.api.Dump;
 import org.snakeyaml.engine.v2.api.DumpSettings;
 
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Array;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -24,11 +27,15 @@ import java.lang.reflect.Proxy;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.time.temporal.Temporal;
+import java.time.temporal.TemporalAmount;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static java.util.Collections.emptyList;
+import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 
 /**
@@ -37,6 +44,7 @@ import static java.util.Objects.nonNull;
  */
 @Slf4j
 public class PropertyIssueCollectingDeserializationProblemHandler extends DeserializationProblemHandler {
+  static final Object EXPECTATION = new Object();
   private static final TypeReference<Map<String, Object>> jsonAsMapType = new TypeReference<>() {};
   private final Consumer<PropertyIssue> propertyIssueConsumer;
   private final boolean unknownFieldsReported;
@@ -74,22 +82,28 @@ public class PropertyIssueCollectingDeserializationProblemHandler extends Deseri
 
   @Override
   public Object handleWeirdStringValue(DeserializationContext ctx, Class<?> targetType, String valueToConvert, String failureMsg) {
-    return addErrorAndReturnNull(ctx, "Weird String Value", stringifyAndJoinWithComma(valueToConvert, failureMsg));
+    Object expectation = ctx.getAttribute(EXPECTATION);
+    ctx.setAttribute(EXPECTATION, null);
+    String hint = nonNull(expectation) ? ", " + expectation
+      : Temporal.class.isAssignableFrom(targetType) || TemporalAmount.class.isAssignableFrom(targetType) ? ", expected ISO 8601"
+      : "";
+    return addIssueAndReturnEmpty(ctx, targetType, "Weird String Value", String.format("'%s' is not %s%s", valueToConvert, expected(targetType), hint));
   }
 
   @Override
   public Object handleInstantiationProblem(DeserializationContext ctx, Class<?> instClass, Object argument, Throwable t) {
-    return addErrorAndReturnNull(ctx, "Instantiation Problem", stringifyAndJoinWithComma(argument, t.getMessage()));
+    String value = argument instanceof String ? String.format("'%s'", argument) : String.valueOf(argument);
+    return addErrorAndReturnNull(ctx, "Instantiation Problem", String.format("can't create %s from %s%s", instClass.getSimpleName(), value, reasonOf(t)));
   }
 
   @Override
   public Object handleWeirdKey(DeserializationContext ctx, Class<?> rawKeyType, String keyValue, String failureMsg) {
-    return addErrorAndReturnNull(ctx, "Weird Key", stringifyAndJoinWithComma(keyValue, failureMsg));
+    return addErrorAndReturnNull(ctx, "Weird Key", String.format("'%s' is not a valid %s key", keyValue, nameOf(rawKeyType)));
   }
 
   @Override
   public Object handleWeirdNumberValue(DeserializationContext ctx, Class<?> targetType, Number valueToConvert, String failureMsg) {
-    return addErrorAndReturnNull(ctx, "Weird Number Value", stringifyAndJoinWithComma(valueToConvert, failureMsg));
+    return addIssueAndReturnEmpty(ctx, targetType, "Weird Number Value", String.format("%s is not %s", valueToConvert, expected(targetType)));
   }
 
   @Override
@@ -105,12 +119,12 @@ public class PropertyIssueCollectingDeserializationProblemHandler extends Deseri
         log.debug("Failed to convert json to string", e);
       }
     }
-    return addErrorAndReturnNull(ctx, "Unexpected Token", stringifyAndJoinWithComma(t, failureMsg));
+    return addIssueAndReturnEmpty(ctx, targetType.getRawClass(), "Unexpected Token", String.format("%s can't be read as %s", describe(t), nameOf(targetType.getRawClass())));
   }
 
   @Override
   public Object handleMissingInstantiator(DeserializationContext ctx, Class<?> instClass, ValueInstantiator instantiator, JsonParser p, String msg) {
-    String message = stringifyAndJoinWithComma(instantiator, msg);
+    String message = String.format("can't create %s from %s", instClass.getSimpleName(), describe(p.currentToken()));
     Optional<Method> factoryMethod = instClass.isInterface() ? findFactoryMethod(instClass) : Optional.empty();
     if (factoryMethod.isPresent()) {
       try {
@@ -119,8 +133,7 @@ public class PropertyIssueCollectingDeserializationProblemHandler extends Deseri
           return instance;
         }
       } catch (Exception e) {
-        Throwable cause = e instanceof InvocationTargetException ? e.getCause() : e;
-        message = stringifyAndJoinWithComma(message, cause);
+        message += reasonOf(e instanceof InvocationTargetException ? e.getCause() : e);
       }
     }
     return addErrorAndReturnNull(ctx, "Missing Instantiator", message);
@@ -198,7 +211,61 @@ public class PropertyIssueCollectingDeserializationProblemHandler extends Deseri
     return null;
   }
 
-  private static String stringifyAndJoinWithComma(Object a, Object b) {
-    return String.format("%s, %s", a, b);
+  /**
+   * Primitives can't be null, they get their default value instead
+   */
+  private Object addIssueAndReturnEmpty(DeserializationContext ctx, Class<?> type, String code, String message) {
+    addIssue(ctx, code, message);
+    return type.isPrimitive() ? defaultValueOf(type) : null;
+  }
+
+  /**
+   * @param type expected type
+   * @return e.g. "a valid Integer" or for enums "one of RED, GREEN"
+   */
+  private static String expected(Class<?> type) {
+    if (!type.isEnum()) {
+      return "a valid " + nameOf(type);
+    }
+    return "one of " + Stream.of(type.getEnumConstants())
+      .map(constant -> enumName(type, ((Enum<?>) constant).name()))
+      .collect(Collectors.joining(", "));
+  }
+
+  private static String nameOf(Class<?> type) {
+    return (type.isPrimitive() ? MethodType.methodType(type).wrap().returnType() : type).getSimpleName();
+  }
+
+  private static String enumName(Class<?> type, String constantName) {
+    try {
+      WithUnconventionalName name = type.getField(constantName).getAnnotation(WithUnconventionalName.class);
+      return nonNull(name) ? name.value() : constantName;
+    } catch (NoSuchFieldException e) {
+      return constantName;
+    }
+  }
+
+  private static String describe(JsonToken token) {
+    return switch (token) {
+      case START_OBJECT, PROPERTY_NAME, END_OBJECT -> "an object";
+      case START_ARRAY -> "an array";
+      case VALUE_STRING -> "a string";
+      case VALUE_NUMBER_INT, VALUE_NUMBER_FLOAT -> "a number";
+      case VALUE_TRUE, VALUE_FALSE -> "a boolean";
+      case VALUE_NULL -> "null";
+      case null, default -> "this value";
+    };
+  }
+
+  /**
+   * @param t problem, possibly wrapped by Jackson
+   * @return ": " and the message of the underlying problem, empty if it has none worth showing
+   */
+  private static String reasonOf(Throwable t) {
+    Throwable cause = t;
+    while (cause instanceof JacksonException && nonNull(cause.getCause())) {
+      cause = cause.getCause();
+    }
+    return cause instanceof JacksonException || isNull(cause.getMessage()) ? "" : ": " + cause.getMessage();
   }
 }

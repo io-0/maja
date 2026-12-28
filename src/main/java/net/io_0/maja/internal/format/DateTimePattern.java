@@ -1,4 +1,4 @@
-package net.io_0.maja.mapping.jackson;
+package net.io_0.maja.internal.format;
 
 import java.time.*;
 import java.time.format.DateTimeFormatter;
@@ -13,7 +13,7 @@ import java.util.Map;
 /**
  * A pattern bound to the date or time type it reads and writes.
  */
-record DateTimePattern(Class<?> type, String pattern, DateTimeFormatter formatter) {
+record DateTimePattern(Class<?> type, String pattern, DateTimeFormatter formatter) implements FieldFormat {
   private static final Map<Class<?>, TemporalQuery<TemporalAccessor>> supportedTypes = Map.of(
     LocalDate.class, LocalDate::from,
     LocalDateTime.class, LocalDateTime::from,
@@ -43,11 +43,13 @@ record DateTimePattern(Class<?> type, String pattern, DateTimeFormatter formatte
     return dateTimePattern;
   }
 
-  String format(Object value) {
+  @Override
+  public Object format(Object value) {
     return formatter.format((TemporalAccessor) value);
   }
 
-  Object parse(String text) {
+  @Override
+  public Object parse(String text) {
     return formatter.parse(text, supportedTypes.get(type));
   }
 
@@ -56,7 +58,7 @@ record DateTimePattern(Class<?> type, String pattern, DateTimeFormatter formatte
     TemporalAccessor sample = query.queryFrom(ZonedDateTime.of(2000, 12, 24, 13, 45, 0, 0, ZoneOffset.UTC));
     try {
       DateTimeFormatter withoutAssumedZone = formatter.withZone(null);
-      TemporalAccessor printable = type == Instant.class ? ((Instant) sample).atOffset(ZoneOffset.UTC) : sample;
+      TemporalAccessor printable = sample instanceof Instant instant ? instant.atOffset(ZoneOffset.UTC) : sample;
       withoutAssumedZone.parse(withoutAssumedZone.format(printable), query);
     } catch (DateTimeException e) {
       throw new IllegalArgumentException(String.format("Pattern %s doesn't fit %s", pattern, type.getSimpleName()), e);

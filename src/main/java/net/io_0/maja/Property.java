@@ -21,8 +21,7 @@ public interface Property<T> {
   boolean isNull();
 
   static <T> Property<T> from(Object model, String propertyName) {
-    return model instanceof PropertyBundle ?
-      ((PropertyBundle) model).getProperty(propertyName) : PojoProperty.from(model, propertyName);
+    return model instanceof PropertyBundle bundle ? bundle.getProperty(propertyName) : PojoProperty.from(model, propertyName);
   }
 
   default void ifUnassigned(Runnable onAbsent) {

@@ -1,17 +1,17 @@
 package net.io_0.maja;
 
 import lombok.AccessLevel;
-import lombok.Getter;
 import lombok.RequiredArgsConstructor;
-import lombok.ToString;
+import lombok.Value;
+import lombok.With;
 
 import static java.lang.String.format;
 
+@Value
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-@Getter @ToString
 public class PropertyIssue {
-  private final String propertyName;
-  private final Issue issue;
+  String propertyName;
+  Issue issue;
 
   public static PropertyIssue of(String propertyName, Issue issue) {
     return new PropertyIssue(propertyName, issue);
@@ -29,18 +29,14 @@ public class PropertyIssue {
     return new PropertyIssue(prefix + propertyName, issue);
   }
 
+  @Value
   @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-  @Getter
   public static class Issue {
-    private final String code;
-    private final String message;
+    String code;
+    @With String message;
 
     public static Issue of(String code, String message) {
       return new Issue(code, message);
-    }
-
-    public Issue withMessage(String message) {
-      return of(this.code, message);
     }
 
     @Override

@@ -1,7 +1,9 @@
 package net.io_0.maja.mapping;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
+import tools.jackson.core.TokenStreamLocation;
 import tools.jackson.core.json.JsonWriteFeature;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.*;
@@ -19,11 +21,11 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import net.io_0.maja.PropertyIssue;
 import net.io_0.maja.PropertyIssues;
-import net.io_0.maja.mapping.jackson.FirstCharCaseIgnoredPropertyNamingStrategy;
-import net.io_0.maja.mapping.jackson.PropertyBundleBeanSerializerModifier;
-import net.io_0.maja.mapping.jackson.PropertyIssueCollectingDeserializationProblemHandler;
-import net.io_0.maja.mapping.jackson.WithFormatAnnotationIntrospector;
-import net.io_0.maja.mapping.jackson.WithUnconventionalNameAnnotationIntrospector;
+import net.io_0.maja.internal.jackson.FirstCharCaseIgnoredPropertyNamingStrategy;
+import net.io_0.maja.internal.jackson.PropertyBundleBeanSerializerModifier;
+import net.io_0.maja.internal.jackson.PropertyIssueCollectingDeserializationProblemHandler;
+import net.io_0.maja.internal.jackson.WithFormatAnnotationIntrospector;
+import net.io_0.maja.internal.jackson.WithUnconventionalNameAnnotationIntrospector;
 
 import java.io.Reader;
 import java.io.Writer;
@@ -36,6 +38,7 @@ import java.util.function.Supplier;
 
 import static java.util.Collections.emptyList;
 import static java.util.Objects.isNull;
+import static java.util.Objects.nonNull;
 import static lombok.AccessLevel.PRIVATE;
 
 @NoArgsConstructor(access = PRIVATE)
@@ -167,23 +170,23 @@ public class Mapper {
     return convertMap(map, context, typeOf(type));
   }
 
-  public static <T> String toJson(T obj) {
+  public static String toJson(Object obj) {
     return mapWithObjectMapper(jsonWriter, oM -> oM.writeValueAsString(obj));
   }
 
-  public static <T> void writeJson(Writer writer, T obj) {
+  public static void writeJson(Writer writer, Object obj) {
     mapWithObjectMapper(jsonWriter, oM -> { oM.writeValue(writer, obj); return null; });
   }
 
-  public static <T> String toYaml(T obj) {
+  public static String toYaml(Object obj) {
     return mapWithObjectMapper(yamlWriter, oM -> oM.writeValueAsString(obj));
   }
 
-  public static <T> void writeYaml(Writer writer, T obj) {
+  public static void writeYaml(Writer writer, Object obj) {
     mapWithObjectMapper(yamlWriter, oM -> { oM.writeValue(writer, obj); return null; });
   }
 
-  public static <T> Map<String, Object> toMap(T obj) {
+  public static Map<String, Object> toMap(Object obj) {
     return mapWithObjectMapper(jsonWriter, oM -> oM.convertValue(obj, new TypeReference<>() {}));
   }
 
@@ -250,13 +253,31 @@ public class Mapper {
     private final PropertyIssues propertyIssues;
 
     public MappingException(Throwable cause) {
-      super(cause);
+      super(messageOf(cause), cause);
       this.propertyIssues = PropertyIssues.of();
     }
 
     public MappingException(PropertyIssues propertyIssues) {
-      super(new IllegalStateException(propertyIssues.toString()));
+      super(propertyIssues.toString());
       this.propertyIssues = propertyIssues;
+    }
+
+    /**
+     * @param cause problem, possibly from Jackson
+     * @return its message without Jackson's exception class or source description, e.g. "Unexpected end-of-input at line 1, column 2"
+     */
+    private static String messageOf(Throwable cause) {
+      if (cause instanceof JacksonException e && nonNull(e.getOriginalMessage())) {
+        TokenStreamLocation location = e.getLocation();
+        return removeLineBreaks(e.getOriginalMessage()) + (nonNull(location) && location.getLineNr() > 0
+          ? String.format(" at line %d, column %d", location.getLineNr(), location.getColumnNr())
+          : "");
+      }
+      return nonNull(cause.getMessage()) ? cause.getMessage() : cause.getClass().getSimpleName();
+    }
+
+    private static String removeLineBreaks(String text) {
+      return text.replaceAll("\\R+", " ");
     }
   }
 
@@ -321,7 +342,7 @@ public class Mapper {
 
   private static ObjectMapper buildObjectMapper(MapperBuilder<?, ?> builder, Consumer<MapperBuilder<?, ?>> prep) {
     builder
-      .enable(DateTimeFeature.ONE_BASED_MONTHS, DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS, DateTimeFeature.WRITE_UTC_AS_OFFSET)
+      .enable(DateTimeFeature.ONE_BASED_MONTHS, DateTimeFeature.WRITE_UTC_AS_OFFSET)
       .disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
       .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
       .disable(EnumFeature.READ_ENUMS_USING_TO_STRING, EnumFeature.WRITE_ENUMS_USING_TO_STRING)
@@ -338,7 +359,7 @@ public class Mapper {
         new WithUnconventionalNameAnnotationIntrospector(),
         new WithFormatAnnotationIntrospector()
       ))
-      .propertyNamingStrategy(new FirstCharCaseIgnoredPropertyNamingStrategy());  // circumventJacksonBeanNamingConventionProblems
+      .propertyNamingStrategy(new FirstCharCaseIgnoredPropertyNamingStrategy());
     prep.accept(builder);
     return builder.build();
   }

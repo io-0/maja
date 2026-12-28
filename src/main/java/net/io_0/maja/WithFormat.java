@@ -10,6 +10,8 @@ import java.lang.annotation.Target;
  * Supported are LocalDate, LocalDateTime, LocalTime, OffsetDateTime, ZonedDateTime and Instant.
  * The pattern has to contain everything needed to build the field type, e.g. an offset for OffsetDateTime.
  * For pattern letters see {@link java.time.format.DateTimeFormatter}, month and day names are English.
+ * <p>
+ * A Duration field takes a unit instead, {@code seconds} or {@code millis}, and is written as a number in it.
  */
 @Target(ElementType.FIELD)
 @Retention(RetentionPolicy.RUNTIME)

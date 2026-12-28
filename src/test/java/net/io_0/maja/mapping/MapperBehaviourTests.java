@@ -1,5 +1,7 @@
 package net.io_0.maja.mapping;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -38,6 +40,23 @@ class MapperBehaviourTests {
 
     assertEquals(Color.RED, model.getColor());
     assertEquals("[\"RED\"]", Mapper.toJson(List.of(Color.RED)));
+  }
+
+  @Test
+  void annotationsOfTheUnderlyingMapperAreIgnored() {
+    Annotated annotated = Mapper.fromJson("{\"mail\":\"a@b.c\",\"secret\":\"s\"}", Annotated.class);
+
+    assertEquals("a@b.c", annotated.getMail());
+    assertEquals("s", annotated.getSecret());
+    assertEquals("{\"mail\":\"a@b.c\",\"secret\":\"s\"}", Mapper.toJson(annotated));
+  }
+
+  @Test
+  void recordsAreReadAndWritten() {
+    Point point = Mapper.fromJson("{\"x\":1,\"label\":\"origin\"}", Point.class);
+
+    assertEquals(new Point(1, "origin"), point);
+    assertEquals("{\"x\":1,\"label\":\"origin\"}", Mapper.toJson(point));
   }
 
   @Test
@@ -93,6 +112,34 @@ class MapperBehaviourTests {
     );
 
     assertTrue(exception.getPropertyIssues().containsPropertyName("color"));
+  }
+
+  @Test
+  void mappingExceptionMessagesDontExposeTheImplementation() {
+    Mapper.MappingException exception = assertThrows(Mapper.MappingException.class, () -> Mapper.fromJson("{\"number\":", Model.class));
+
+    assertFalse(exception.getMessage().toLowerCase().contains("jackson"), exception.getMessage());
+    assertTrue(exception.getMessage().contains("at line 1, column"), exception.getMessage());
+  }
+
+  @Test
+  void issueMessagesDescribeWhatWasExpected() {
+    PropertyIssues issues = PropertyIssues.of();
+
+    Model model = Mapper.fromJson("{\"color\":\"BLUE\",\"number\":\"a\"}", issues::add, Model.class);
+    Mapper.fromJson("{\"day\":\"31.02.2026\"}", issues::add, Formatted.class);
+    Mapper.fromJson("{\"millis\":1.5}", issues::add, Timeouts.class);
+
+    assertEquals(
+      Map.of(
+        "color", "'BLUE' is not one of RED",
+        "number", "'a' is not a valid Integer",
+        "day", "'31.02.2026' is not a valid LocalDate, expected format dd.MM.yyyy",
+        "millis", "'1.5' is not a valid Duration, expected millis or ISO 8601"
+      ),
+      issues.stream().collect(Collectors.toMap(PropertyIssue::getPropertyName, issue -> issue.getIssue().getMessage()))
+    );
+    assertEquals(0, model.getNumber());
   }
 
   @Test
@@ -163,10 +210,49 @@ class MapperBehaviourTests {
   }
 
   @Test
-  void durationsAreWrittenAsSeconds() {
-    String json = Mapper.toJson(Map.of("duration", Duration.ofSeconds(90)));
+  void durationsAreWrittenAsIso() {
+    assertEquals("{\"duration\":\"PT1M30S\"}", Mapper.toJson(Map.of("duration", Duration.ofSeconds(90))));
+  }
 
-    assertTrue(json.matches("\\{\"duration\":90(\\.0+)?}"), json);
+  @Test
+  void durationsAreReadFromIsoOrSeconds() {
+    assertEquals(Duration.ofSeconds(90), Mapper.fromJson("{\"timeout\":\"PT1M30S\"}", Timeouts.class).getTimeout());
+    assertEquals(Duration.ofSeconds(90), Mapper.fromJson("{\"timeout\":90}", Timeouts.class).getTimeout());
+  }
+
+  @Test
+  void durationsAreReadAndWrittenInTheirUnit() {
+    String json = "{\"seconds\":90.5,\"negativeSeconds\":-1.5,\"millis\":90500}";
+
+    Timeouts timeouts = Mapper.fromJson(json, Timeouts.class);
+
+    assertEquals(Duration.ofMillis(90500), timeouts.getSeconds());
+    assertEquals(Duration.ofMillis(-1500), timeouts.getNegativeSeconds());
+    assertEquals(Duration.ofMillis(90500), timeouts.getMillis());
+    assertEquals(json, Mapper.toJson(timeouts));
+  }
+
+  @Test
+  void durationsInAUnitAreStillReadFromIso() {
+    Timeouts timeouts = Mapper.fromMap(Map.of("seconds", "PT1M30S", "millis", Duration.ofSeconds(90)), Timeouts.class);
+
+    assertEquals(Duration.ofSeconds(90), timeouts.getSeconds());
+    assertEquals(Duration.ofSeconds(90), timeouts.getMillis());
+  }
+
+  @Test
+  void durationsNotMatchingTheirUnitAreReportedAsIssues() {
+    PropertyIssues issues = PropertyIssues.of();
+
+    Timeouts timeouts = Mapper.fromJson("{\"millis\":1.5}", issues::add, Timeouts.class);
+
+    assertNull(timeouts.getMillis());
+    assertTrue(issues.containsPropertyName("millis"));
+  }
+
+  @Test
+  void unsupportedDurationUnitsFail() {
+    assertThrows(Mapper.MappingException.class, () -> Mapper.fromJson("{\"timeout\":1}", UnknownUnit.class));
   }
 
   @Test
@@ -218,6 +304,33 @@ class MapperBehaviourTests {
   public static class MissingOffset {
     @WithFormat("dd.MM.yyyy HH:mm")
     private OffsetDateTime day;
+  }
+
+  @Getter @Setter
+  public static class Timeouts {
+    private Duration timeout;
+    @WithFormat("seconds")
+    private Duration seconds;
+    @WithFormat("seconds")
+    private Duration negativeSeconds;
+    @WithFormat("millis")
+    private Duration millis;
+  }
+
+  @Getter @Setter
+  public static class UnknownUnit {
+    @WithFormat("minutes")
+    private Duration timeout;
+  }
+
+  public record Point(int x, String label) {}
+
+  @Getter @Setter
+  public static class Annotated {
+    @JsonProperty("email")
+    private String mail;
+    @JsonIgnore
+    private String secret;
   }
 
   @Getter @Setter

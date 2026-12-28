@@ -2,8 +2,8 @@ package net.io_0.maja;
 
 import net.io_0.maja.PropertyIssue.Issue;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -16,7 +16,7 @@ public class PropertyIssues extends ArrayList<PropertyIssue> {
 
   public static PropertyIssues of(PropertyIssue... propertyIssues) {
     PropertyIssues container = new PropertyIssues();
-    container.addAll(Arrays.asList(propertyIssues));
+    Collections.addAll(container, propertyIssues);
     return container;
   }
 
@@ -38,18 +38,17 @@ public class PropertyIssues extends ArrayList<PropertyIssue> {
   }
 
   public AdderWithPropertyNamePrefix withPropertyNamePrefix(String prefix) {
-    PropertyIssues self = this;
     return new AdderWithPropertyNamePrefix() {
       @Override
       public boolean add(PropertyIssue propertyIssue) {
-        return self.add(propertyIssue.withPropertyNamePrefix(prefix));
+        return PropertyIssues.this.add(propertyIssue.withPropertyNamePrefix(prefix));
       }
 
       @Override
       public boolean addAll(Collection<? extends PropertyIssue> propertyIssues) {
-        return self.addAll(propertyIssues.stream()
+        return PropertyIssues.this.addAll(propertyIssues.stream()
           .map(propertyIssue -> propertyIssue.withPropertyNamePrefix(prefix))
-          .collect(Collectors.toList())
+          .toList()
         );
       }
     };

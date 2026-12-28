@@ -1,4 +1,4 @@
-package net.io_0.maja.mapping.jackson;
+package net.io_0.maja.internal.jackson;
 
 import tools.jackson.databind.cfg.MapperConfig;
 import tools.jackson.databind.introspect.*;

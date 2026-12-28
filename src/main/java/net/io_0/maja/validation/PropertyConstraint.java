@@ -11,12 +11,12 @@ public class PropertyConstraint<T> {
   private final PropertyValidator<T> validator;
 
   public static <T> NameBoundPropertyConstraint<T> on(String propertyName, PropertyValidator<T> validator) {
-    return model -> new PropertyConstraint<T>(Property.from(model, propertyName), validator);
+    return model -> new PropertyConstraint<>(Property.from(model, propertyName), validator);
   }
 
   @SafeVarargs
   public static <T> NameBoundPropertyConstraint<T> on(String propertyName, PropertyValidator<? extends T>... validators) {
-    return model -> new PropertyConstraint<T>(Property.from(model, propertyName), andAll(validators));
+    return model -> new PropertyConstraint<>(Property.from(model, propertyName), andAll(validators));
   }
 
   public Validation<Property<T>> check() {

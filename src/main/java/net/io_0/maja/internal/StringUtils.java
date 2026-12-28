@@ -1,4 +1,4 @@
-package net.io_0.maja;
+package net.io_0.maja.internal;
 
 import java.util.Objects;
 

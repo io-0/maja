@@ -1,6 +1,7 @@
-package net.io_0.maja.mapping.jackson;
+package net.io_0.maja.internal.jackson;
 
 import net.io_0.maja.WithFormat;
+import net.io_0.maja.internal.format.FieldFormat;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.BeanProperty;
@@ -42,7 +43,7 @@ public class WithFormatAnnotationIntrospector extends NopAnnotationIntrospector 
 
     @Override
     public ValueSerializer<?> createContextual(SerializationContext ctx, BeanProperty property) {
-      return new FormattingSerializer(DateTimePattern.of(property.getType().getRawClass(), pattern));
+      return new FormattingSerializer(FieldFormat.of(property.getType().getRawClass(), pattern));
     }
 
     @Override
@@ -64,7 +65,7 @@ public class WithFormatAnnotationIntrospector extends NopAnnotationIntrospector 
 
     @Override
     public ValueDeserializer<?> createContextual(DeserializationContext ctx, BeanProperty property) {
-      return new FormattingDeserializer(DateTimePattern.of(property.getType().getRawClass(), pattern));
+      return new FormattingDeserializer(FieldFormat.of(property.getType().getRawClass(), pattern));
     }
 
     @Override
